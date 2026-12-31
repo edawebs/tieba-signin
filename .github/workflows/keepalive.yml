@@ -1,0 +1,32 @@
+name: 工作流保活（防 60 天无活动禁用）
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 18 * * *'   # UTC 18:23 = 北京时间次日 02:23，避开整点
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: 逐个启用本仓库全部工作流
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          failed=0
+          for id in $(gh api "repos/$REPO/actions/workflows?per_page=100" --jq '.workflows[].id'); do
+            if gh api -X PUT "repos/$REPO/actions/workflows/$id/enable" >/dev/null; then
+              echo "✅ workflow $id active"
+            else
+              echo "::warning::启用 workflow $id 失败"
+              failed=1
+            fi
+          done
+          if [ "$failed" -ne 0 ]; then
+            echo "::error::部分工作流启用失败"
+            exit 1
+          fi
